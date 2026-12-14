@@ -35,7 +35,7 @@ secrets:
   KEYCLOAK_CLIENT_ID: ""
   KEYCLOAK_CLIENT_SECRET: ""
   DATABASE_URL: ""
-  OPENEO_BACKENDS: ""
+  APEX_BACKENDS: ""
 
 nodeSelector: {}
 

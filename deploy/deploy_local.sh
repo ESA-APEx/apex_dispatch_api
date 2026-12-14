@@ -51,7 +51,10 @@ _extract_env() {
 KEYCLOAK_CLIENT_ID=$(_extract_env "KEYCLOAK_CLIENT_ID")
 KEYCLOAK_CLIENT_SECRET=$(_extract_env "KEYCLOAK_CLIENT_SECRET")
 DATABASE_URL=$(_extract_env "DATABASE_URL")
-OPENEO_BACKENDS=$(_extract_env "OPENEO_BACKENDS")
+BACKENDS=$(_extract_env "BACKENDS")
+if [ -z "${BACKENDS}" ]; then
+  BACKENDS=$(_extract_env "OPENEO_BACKENDS")
+fi
 
 # Create or update secret using kubectl apply via dry-run
 kubectl create secret generic "${SECRET_NAME}" \
@@ -59,7 +62,7 @@ kubectl create secret generic "${SECRET_NAME}" \
   --from-literal=KEYCLOAK_CLIENT_ID="${KEYCLOAK_CLIENT_ID}" \
   --from-literal=KEYCLOAK_CLIENT_SECRET="${KEYCLOAK_CLIENT_SECRET}" \
   --from-literal=DATABASE_URL="${DATABASE_URL}" \
-  --from-literal=OPENEO_BACKENDS="${OPENEO_BACKENDS}" \
+  --from-literal=APEX_BACKENDS="${BACKENDS}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 
