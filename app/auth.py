@@ -164,10 +164,10 @@ async def _exchange_token_for_provider(
         "scope": "openid profile email",
     }
     logger.debug(
-        f"Preparing trusted token delegation request for provider={backend_idp.token_url} with",
-        f"client_id={payload['client_id']}",
-        f"audience={payload['audience']}",
-        f"subject_issuer={payload['subject_issuer']}",
+        f"Preparing trusted token delegation request for provider={backend_idp.token_url} with"
+        f"client_id={payload['client_id']}"
+        f"audience={payload['audience']}"
+        f"subject_issuer={payload['subject_issuer']}"
     )
 
     try:
@@ -205,8 +205,8 @@ async def _exchange_token_for_provider(
     ):
         logger.error(
             f"Trusted token delegation failed for provider={provider}, "
-            f"status={resp.status_code}",
-            f"body={body}",
+            f"status={resp.status_code}"
+            f"body={body}"
         )
         client_status = (
             status.HTTP_401_UNAUTHORIZED
