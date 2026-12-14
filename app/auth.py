@@ -175,7 +175,11 @@ async def _exchange_token_for_provider(
             logger.debug(
                 f"Sending trusted token delegation request to {backend_idp.token_url}"
             )
-            resp = await client.post(backend_idp.token_url, data=payload)
+            # httpx sends None as an empty value, which Keycloak treats as provided.
+            resp = await client.post(
+                backend_idp.token_url,
+                data={key: value for key, value in payload.items() if value is not None},
+            )
     except httpx.TimeoutException:
         logger.error(f"Trusted token delegation timed out for provider={provider}")
         raise AuthException(
