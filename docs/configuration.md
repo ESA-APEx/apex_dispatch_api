@@ -26,24 +26,38 @@ Here is an example of how to structure this configuration:
 
 ```json
 {
-  "https://openeo.backend1.com": {
+  "https://openeo.client-credentials.example": {
     "auth_method": "CLIENT_CREDENTIALS",
-    "client_credentials": "oidc_provider/client_id/secret_secret",
+    "client_credentials": "oidc_provider/client_id/client_secret"
   },
- "https://openeo.backend2.com": {
+  "https://openeo.brokered.example": {
     "auth_method": "USER_CREDENTIALS",
-    "token_provider": "backend",
-    "token_prefix": "oidc/backend"
-  }, 
-  ...
+    "exchange_method": "identity_brokering",
+    "token_provider": "backend"
+  },
+  "https://openeo.delegated.example": {
+    "auth_method": "USER_CREDENTIALS",
+    "exchange_method": "trusted_token_delegation",
+    "token_url": "https://identity.example/realms/apex/protocol/openid-connect/token",
+    "client_id": "apex-dispatch-api",
+    "client_secret": "replace-with-client-secret",
+    "subject_issuer": "https://issuer.example",
+    "audience": "openeo-backend"
+  }
 }
 ```
 Each backend is configured by including a new key based on the backend URL. For each provided URL, the specific backend configuration can include the following fields:
 
 - `auth_method`: The authentication method to use for the backend. This value can either be `USER_CREDENTIALS` or `CLIENT_CREDENTIALS`. The default value is set to `USER_CREDENTIALS`.
 - `client_credentials`: The client credentials for authenticating with the backend. This is required if the `auth_method` is set to `CLIENT_CREDENTIALS`. It is a single string in the format `oidc_provider/client_id/client_secret` that should be split into its components when used.
-- `token_provider`: The provider refers to the OIDC IDP alias that needs to be used to exchange the incoming token to an external token. This is required if the `auth_method` is set to `USER_CREDENTIALS`. For example, if you have a Keycloak setup with an IDP alias `backend-idp`, you would set this field to `backend-idp`. This means that when a user authenticates with their token, the Dispatcher will use the `backend-idp` to exchange the user's token for a token that is valid for the corresponding backend.
+- `exchange_method`: The token exchange flow for `USER_CREDENTIALS`: `identity_brokering` (the default) or `trusted_token_delegation`.
+- `token_provider`: For `identity_brokering`, the OIDC identity-provider alias used to exchange the incoming token for a backend token. For example, with a Keycloak alias `backend-idp`, set this to `backend-idp`.
+- `token_url`: The identity provider's token endpoint used by `trusted_token_delegation`. This field and `client_id` are required for that flow.
+- `client_id`, `client_secret`, `subject_issuer`, and `audience`: Values sent to the token endpoint as part of the trusted token delegation request. Set them to the values required by the identity provider's delegation configuration.
 - `token_prefix`: An optional prefix to be added to the token when authenticating (e.g., "CDSE"). The prefix is required by some backends to identify the token type. This will be prepended to the exchanged token when authenticating with the backend.
+
+## Backend Configuration in Kubernetes
+For Kubernetes deployments, backend configuration should be supplied through a Kubernetes Secret, not the application ConfigMap. The Helm deployment maps the Secret's `APEX_BACKENDS` key to the `BACKENDS` environment variable expected by the application. The local deployment script reads `BACKENDS` from `.env` and stores it under `APEX_BACKENDS`; it also accepts the legacy `.env` name `OPENEO_BACKENDS`. Existing Secrets must use the `APEX_BACKENDS` data key.
 
 ## Example Configuration
 Here is an example of setting the environment variables in a `.env` file:
@@ -66,5 +80,5 @@ KEYCLOAK_CLIENT_ID=apex-client-id
 KEYCLOAK_CLIENT_SECRET=apex-client-secret
 
 
-BACKENDS='{"https://openeo.backend1.com" {"auth_method": "CLIENT_CREDENTIALS", "client_credentials": "oidc_provider/client_id/secret_secret"}, "https://openeo.backend2.com" {"auth_method": "USER_CREDENTIALS",  "token_provider": "backend", "token_prefix": "oidc/backend"}}'
+BACKENDS='{"https://openeo.delegated.example":{"auth_method":"USER_CREDENTIALS","exchange_method":"trusted_token_delegation","token_url":"https://identity.example/realms/apex/protocol/openid-connect/token","client_id":"apex-dispatch-api","client_secret":"replace-with-client-secret","subject_issuer":"https://issuer.example","audience":"openeo-backend"}}'
 ```

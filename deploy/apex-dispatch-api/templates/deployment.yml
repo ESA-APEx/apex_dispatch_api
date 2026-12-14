@@ -39,11 +39,11 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.secrets.name }}
                   key: DATABASE_URL
-            - name: OPENEO_BACKENDS
+            - name: BACKENDS
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.secrets.name }}
-                  key: OPENEO_BACKENDS
+                  key: APEX_BACKENDS
           readinessProbe:
             httpGet:
               path: /health
