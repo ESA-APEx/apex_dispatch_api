@@ -1,6 +1,6 @@
 import datetime
 from typing import Any, Dict
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 import jwt
@@ -175,7 +175,11 @@ async def _exchange_token_for_provider(
             logger.debug(
                 f"Sending trusted token delegation request to {backend_idp.token_url}"
             )
-            resp = await client.post(backend_idp.token_url, data=payload)
+            # httpx sends None as an empty value, which Keycloak treats as provided.
+            resp = await client.post(
+                backend_idp.token_url,
+                data={key: value for key, value in payload.items() if value is not None},
+            )
     except httpx.TimeoutException:
         logger.error(f"Trusted token delegation timed out for provider={provider}")
         raise AuthException(
@@ -213,9 +217,16 @@ async def _exchange_token_for_provider(
             if resp.status_code in (400, 401, 403)
             else status.HTTP_502_BAD_GATEWAY
         )
-        raise AuthException(
-            http_status=client_status, message=_support_message(provider)
-        )
+        # Keycloak refuses to exchange tokens for an existing user without an identity
+        # provider link, which only the user or the platform's administrator can add.
+        if resp.status_code == 400 and "user already exists" in _keycloak_error_message(
+            resp
+        ):
+            platform = backend_idp.token_provider or urlsplit(provider).hostname
+            message = _unlinked_account_message(platform or provider)
+        else:
+            message = _support_message(provider)
+        raise AuthException(http_status=client_status, message=message)
 
     _validate_external_token(access_token, initial_token, body, provider)
     return access_token
@@ -236,6 +247,14 @@ def _relink_message(provider: str, reason: str) -> str:
     return (
         f"{reason} Please unlink and link your {provider} account again in your "
         f"<a href='{_account_url()}'>Account Dashboard</a>."
+    )
+
+
+def _unlinked_account_message(platform: str) -> str:
+    return (
+        f"Your account on {platform} is not linked to your APEx account. Please link "
+        "both accounts on that platform, or reach out through the "
+        "<a href='https://forum.apex.esa.int/'>APEx User Forum</a>."
     )
 
 

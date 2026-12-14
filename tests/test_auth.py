@@ -14,7 +14,7 @@ from app.auth import (
     get_current_user_id,
 )
 from app.config.settings import settings
-from app.config.schemas import BackendAuthConfig, AuthMethod
+from app.config.schemas import BackendAuthConfig, AuthMethod, TokenExchangeMethod
 from app.error import AuthException
 
 
@@ -393,3 +393,79 @@ async def test_exchange_token_formats_broker_token(
             settings.backend_auth_config[url] = original_config
         else:
             settings.backend_auth_config.pop(url, None)
+
+
+# Tests for trusted token delegation
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "token_provider, expected_name",
+    [(None, "iam.platform.example"), ("platform", "platform")],
+)
+@patch("app.auth.httpx.AsyncClient")
+async def test_delegation_existing_unlinked_user_asks_to_link_accounts(
+    mock_client_class, token_provider, expected_name
+):
+    url = "https://openeo.delegated.example"
+    client = _mock_client(mock_client_class)
+    client.post.return_value = _response(
+        400, {"error": "invalid_token", "error_description": "User already exists"}
+    )
+    config = BackendAuthConfig(
+        exchange_method=TokenExchangeMethod.TRUSTED_TOKEN_DELEGATION,
+        token_url="https://iam.platform.example/realms/x/protocol/openid-connect/token",
+        client_id="apex-dispatch-api",
+        token_provider=token_provider,
+    )
+
+    with patch.dict(settings.backend_auth_config, {url: config}):
+        with pytest.raises(AuthException) as exc_info:
+            await exchange_token(USER_TOKEN, url)
+
+    assert exc_info.value.http_status == status.HTTP_401_UNAUTHORIZED
+    assert (
+        f"account on {expected_name} is not linked to your APEx account"
+        in exc_info.value.message
+    )
+    _assert_no_token_leak(exc_info.value.message, USER_TOKEN)
+
+
+@pytest.mark.asyncio
+@patch("app.auth.httpx.AsyncClient")
+async def test_delegation_other_errors_keep_support_message(mock_client_class):
+    url = "https://openeo.delegated.example"
+    client = _mock_client(mock_client_class)
+    client.post.return_value = _response(
+        400, {"error": "invalid_token", "error_description": "invalid token"}
+    )
+    config = BackendAuthConfig(
+        exchange_method=TokenExchangeMethod.TRUSTED_TOKEN_DELEGATION,
+        token_url="https://iam.platform.example/realms/x/protocol/openid-connect/token",
+        client_id="apex-dispatch-api",
+    )
+
+    with patch.dict(settings.backend_auth_config, {url: config}):
+        with pytest.raises(AuthException) as exc_info:
+            await exchange_token(USER_TOKEN, url)
+
+    assert exc_info.value.http_status == status.HTTP_401_UNAUTHORIZED
+    assert "Please contact APEx support" in exc_info.value.message
+
+
+@pytest.mark.asyncio
+@patch("app.auth.httpx.AsyncClient")
+async def test_delegation_omits_unset_parameters(mock_client_class):
+    url = "https://openeo.delegated.example"
+    client = _mock_client(mock_client_class)
+    client.post.return_value = _response(200, {"access_token": _jwt()})
+    config = BackendAuthConfig(
+        exchange_method=TokenExchangeMethod.TRUSTED_TOKEN_DELEGATION,
+        token_url="https://iam.platform.example/realms/x/protocol/openid-connect/token",
+        client_id="apex-dispatch-api",
+    )
+
+    with patch.dict(settings.backend_auth_config, {url: config}):
+        await exchange_token(USER_TOKEN, url)
+
+    payload = client.post.call_args.kwargs["data"]
+    assert not {"client_secret", "subject_issuer", "audience"} & payload.keys()
+    assert payload["subject_token"] == USER_TOKEN

@@ -54,6 +54,7 @@ Each backend is configured by including a new key based on the backend URL. For 
 - `token_provider`: For `identity_brokering`, the OIDC identity-provider alias used to exchange the incoming token for a backend token. For example, with a Keycloak alias `backend-idp`, set this to `backend-idp`.
 - `token_url`: The identity provider's token endpoint used by `trusted_token_delegation`. This field and `client_id` are required for that flow.
 - `client_id`, `client_secret`, `subject_issuer`, and `audience`: Values sent to the token endpoint as part of the trusted token delegation request. Set them to the values required by the identity provider's delegation configuration.
+- Trusted token delegation does not link existing accounts. If a user already has an account on the platform that is not linked to the APEx identity provider, Keycloak returns `User already exists` and the Dispatcher asks the user to link both accounts.
 - `token_prefix`: An optional prefix to be added to the token when authenticating (e.g., "CDSE"). The prefix is required by some backends to identify the token type. This will be prepended to the exchanged token when authenticating with the backend.
 
 ## Backend Configuration in Kubernetes
