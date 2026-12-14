@@ -38,7 +38,9 @@ jwks_client = PyJWKClient(JWKS_URL, cache_keys=True)
 
 def _decode_token(token: str):
     try:
-        logger.debug(f"Decoding token for user authentication with issuer {KEYCLOAK_BASE_URL}")
+        logger.debug(
+            f"Decoding token for user authentication with issuer {KEYCLOAK_BASE_URL}"
+        )
         signing_key = jwks_client.get_signing_key_from_jwt(token).key
         payload = jwt.decode(
             token,
@@ -123,7 +125,9 @@ async def exchange_token(user_token: str, url: str) -> str:
             initial_token=user_token, backend_idp=backend_idp
         )
     else:
-        raise ValueError(f"Unsupported token exchange method: {backend_idp.exchange_method}")
+        raise ValueError(
+            f"Unsupported token exchange method: {backend_idp.exchange_method}"
+        )
 
     return (
         f"{backend_idp.token_prefix}/{external_token}"
@@ -159,9 +163,18 @@ async def _exchange_token_for_provider(
         "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
         "scope": "openid profile email",
     }
+    logger.debug(
+        f"Preparing trusted token delegation request for provider={backend_idp.token_url} with",
+        f"client_id={payload['client_id']}",
+        f"audience={payload['audience']}",
+        f"subject_issuer={payload['subject_issuer']}",
+    )
 
     try:
         async with httpx.AsyncClient(timeout=BROKER_TOKEN_TIMEOUT_SECONDS) as client:
+            logger.debug(
+                f"Sending trusted token delegation request to {backend_idp.token_url}"
+            )
             resp = await client.post(backend_idp.token_url, data=payload)
     except httpx.TimeoutException:
         logger.error(f"Trusted token delegation timed out for provider={provider}")
@@ -185,17 +198,24 @@ async def _exchange_token_for_provider(
         body = None
 
     access_token = body.get("access_token") if isinstance(body, dict) else None
-    if resp.status_code != 200 or not isinstance(access_token, str) or not access_token.strip():
+    if (
+        resp.status_code != 200
+        or not isinstance(access_token, str)
+        or not access_token.strip()
+    ):
         logger.error(
             f"Trusted token delegation failed for provider={provider}, "
-            f"status={resp.status_code}"
+            f"status={resp.status_code}",
+            f"body={body}",
         )
         client_status = (
             status.HTTP_401_UNAUTHORIZED
             if resp.status_code in (400, 401, 403)
             else status.HTTP_502_BAD_GATEWAY
         )
-        raise AuthException(http_status=client_status, message=_support_message(provider))
+        raise AuthException(
+            http_status=client_status, message=_support_message(provider)
+        )
 
     _validate_external_token(access_token, initial_token, body, provider)
     return access_token
@@ -227,7 +247,9 @@ def _keycloak_error_message(resp: httpx.Response) -> str:
         return ""
     if not isinstance(body, dict):
         return ""
-    message = body.get("errorMessage") or body.get("error_description") or body.get("error")
+    message = (
+        body.get("errorMessage") or body.get("error_description") or body.get("error")
+    )
     return message.lower() if isinstance(message, str) else ""
 
 
@@ -370,12 +392,16 @@ async def _retrieve_broker_token(user_token: str, provider: str) -> str:
         async with httpx.AsyncClient(timeout=BROKER_TOKEN_TIMEOUT_SECONDS) as client:
             resp = await client.get(
                 broker_url,
-                headers={"Authorization": f"Bearer {user_token}", "Accept": "application/json"},
+                headers={
+                    "Authorization": f"Bearer {user_token}",
+                    "Accept": "application/json",
+                },
             )
     except httpx.TimeoutException:
         logger.error(f"Broker token retrieval timed out for provider={provider}")
         raise AuthException(
-            http_status=status.HTTP_504_GATEWAY_TIMEOUT, message=_support_message(provider)
+            http_status=status.HTTP_504_GATEWAY_TIMEOUT,
+            message=_support_message(provider),
         )
     except httpx.RequestError as exc:
         logger.error(
@@ -395,7 +421,11 @@ async def _retrieve_broker_token(user_token: str, provider: str) -> str:
         body = None
 
     access_token = body.get("access_token") if isinstance(body, dict) else None
-    if not isinstance(body, dict) or not isinstance(access_token, str) or not access_token.strip():
+    if (
+        not isinstance(body, dict)
+        or not isinstance(access_token, str)
+        or not access_token.strip()
+    ):
         logger.error(
             f"Broker token retrieval returned a malformed response for provider={provider}"
         )
